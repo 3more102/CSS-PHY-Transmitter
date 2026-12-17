@@ -41,6 +41,7 @@ Tx_imag[7:0]
 ```
 
 The three payload-write signals are the minimum explicit extension required to populate the assignment payload RAM before `start_Tx`.
+Payload writes during an active packet are ignored; wait for `done_Tx` before loading the next packet.
 
 ## Verification
 

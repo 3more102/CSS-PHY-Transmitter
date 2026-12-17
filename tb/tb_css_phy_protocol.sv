@@ -15,6 +15,40 @@ module tb_css_phy_protocol;
   logic done_Tx;
   logic signed [7:0] Tx_real, Tx_imag;
   integer samples;
+  logic [15:0] reference_samples [0:8191];
+  integer reference_count;
+
+  task automatic capture_packet(input bit inject_write);
+    integer count;
+    begin
+      payloadLength=8'd1;
+      @(negedge clk);
+      payload_wr_en=1;
+      payload_addr=0;
+      payload_din=8'h00;
+      @(negedge clk); payload_wr_en=0;
+      pulse_start();
+      // Overwrite an as-yet unread payload byte during the preamble.
+      if (inject_write) begin
+        payload_wr_en=1;
+        payload_din=8'hff;
+        @(negedge clk); payload_wr_en=0;
+      end
+      count=0;
+      do begin
+        @(posedge clk); #1;
+        if (dut.sample_valid_int) begin
+          if (count >= 8192) $fatal(1,"capture overflow");
+          if (!inject_write) reference_samples[count]={Tx_real, Tx_imag};
+          else if (count >= reference_count || {Tx_real, Tx_imag} !== reference_samples[count])
+            $fatal(1,"rate=%0d active write changed sample %0d", RATE, count);
+          count=count+1;
+        end
+      end while (!done_Tx);
+      if (!inject_write) reference_count=count;
+      else if (count != reference_count) $fatal(1,"active write changed packet sample count");
+    end
+  endtask
 
   always #5 clk=~clk;
 
@@ -65,6 +99,10 @@ module tb_css_phy_protocol;
     if(Tx_real!==8'sd0 || Tx_imag!==8'sd0)
       $fatal(1,"rate=%0d reset did not clear output samples",RATE);
 
+    capture_packet(0);
+    capture_packet(1);
+
+    payloadLength=8'd0;
     samples=0;
     pulse_start();
     forever begin
