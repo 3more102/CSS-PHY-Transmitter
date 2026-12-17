@@ -54,7 +54,7 @@ module css_phy_tx_top #(
 `endif
 
   payload_ram u_payload_ram (
-    .clk(clk), .wr_en(payload_wr_en), .wr_addr(payload_addr), .wr_data(payload_din),
+    .clk(clk), .wr_en(payload_wr_en && !tx_active), .wr_addr(payload_addr), .wr_data(payload_din),
     .rd_addr(payload_rd_addr), .rd_data(payload_rd_data)
   );
 
