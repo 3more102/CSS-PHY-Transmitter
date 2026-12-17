@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 import re
 from typing import Any
@@ -98,9 +99,11 @@ def parse_utilization(text: str) -> dict[str, Any]:
 def parse_clock_file(text: str) -> dict[str, Any]:
     clocks = []
     for line in text.splitlines():
-        match = re.match(r"(\S+)\s+period_ns=(%s)" % FLOAT_RE, line.strip())
+        match = re.fullmatch(r"(\S+)\s+period_ns=(%s)" % FLOAT_RE, line.strip())
         if match:
-            clocks.append({"name": match.group(1), "period_ns": float(match.group(2))})
+            period = float(match.group(2))
+            if math.isfinite(period) and period > 0:
+                clocks.append({"name": match.group(1), "period_ns": period})
     return {"clocks": clocks}
 
 
@@ -115,6 +118,12 @@ def parse_reports(report_dir: Path) -> dict[str, Any]:
         result["utilization"] = parse_utilization(util.read_text(errors="replace"))
     if clocks.exists():
         result.update(parse_clock_file(clocks.read_text(errors="replace")))
+    # A timing summary can contain numeric slack without an actual clock.
+    # Classify implementation timing only with a valid report_clocks export.
+    timing_metrics = result.get("timing")
+    if timing_metrics is not None and not result.get("clocks"):
+        timing_metrics["has_clock_evidence"] = False
+        timing_metrics["timing_status"] = "NOT_MEASURED"
     return result
 
 
