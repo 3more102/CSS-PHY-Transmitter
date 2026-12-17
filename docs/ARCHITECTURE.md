@@ -20,7 +20,7 @@ flowchart LR
     CSK --> TX[Tx_real / Tx_imag]
 ```
 
-The controller sequences zero padding, pair collection, symbol assembly, codeword mapping, 250-kbps interleaving, and PPDU emission. The mandatory `iq_demux` module is instantiated at the pair-to-I/Q boundary. The physical chirp waveform is stored rather than generated with runtime sine/cosine logic.
+The controller sequences zero padding, pair collection, symbol assembly, codeword mapping, 250-kbps interleaving, and PPDU emission. It samples the rate and payload length on an accepted start; later rate changes cannot affect the in-flight packet. The current top-level uses a constant rate parameter. The mandatory `iq_demux` module is instantiated at the pair-to-I/Q boundary. The physical chirp waveform is stored rather than generated with runtime sine/cosine logic.
 
 ## Controller FSM
 

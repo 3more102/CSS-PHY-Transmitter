@@ -6,6 +6,8 @@ module tb_css_tx_controller;
   localparam logic RATE=1'b0;
 `endif
   logic clk=0,reset=0,start=0;
+  logic rate=RATE, stress_rate=0;
+  int stress_cycle=0;
   logic [7:0] payload_length;
   logic [6:0] payload_rd_addr;
   logic [7:0] payload_rd_data;
@@ -15,7 +17,7 @@ module tb_css_tx_controller;
   reg [1023:0] payload_path,chips_path;
   always #5 clk=~clk;
   always_comb payload_rd_data=payload_mem[payload_rd_addr];
-  css_tx_controller dut(.clk(clk),.reset(reset),.start(start),.rate(RATE),.payload_length(payload_length),
+  css_tx_controller dut(.clk(clk),.reset(reset),.start(start),.rate(rate),.payload_length(payload_length),
     .payload_rd_addr(payload_rd_addr),.payload_rd_data(payload_rd_data),.chip_valid(chip_valid),.chip_ready(chip_ready),
     .chip_i(chip_i),.chip_q(chip_q),.source_done(source_done),.busy(busy));
   initial begin
@@ -31,6 +33,11 @@ module tb_css_tx_controller;
     cfd=$fopen(chips_path,"r"); if(!cfd)$fatal(1,"cannot open chip vector");
     payload_length=plen[7:0]; reset=1; repeat(2)@(posedge clk); reset=0;
     @(negedge clk); start=1; @(negedge clk); start=0; count=0;
+    if ($test$plusargs("CHANGE_RATE")) begin
+      // Drive the next configuration during this frame, including during stalls.
+      rate=~RATE;
+      stress_rate=1;
+    end
     forever begin
       @(posedge clk);
       // Sample the chip in the handshake cycle before DUT nonblocking state/index
@@ -48,6 +55,14 @@ module tb_css_tx_controller;
         rc=$fscanf(cfd,"%d %d\n",exp_i,exp_q); if(rc==2)$fatal(1,"controller ended early");
         $fclose(cfd); $display("PASS tb_css_tx_controller rate=%0d plen=%0d chips=%0d",RATE,plen,count); $finish;
       end
+    end
+  end
+  initial begin
+    wait(stress_rate);
+    forever begin
+      @(negedge clk);
+      stress_cycle=stress_cycle+1;
+      chip_ready=(stress_cycle % 7 >= 3);
     end
   end
   initial begin #5000000; $fatal(1,"timeout"); end
