@@ -69,6 +69,27 @@ Unconstrained Paths: 3
         got = parse_clock_file("sys_clk period_ns=31.250\n")
         self.assertEqual(got["clocks"], [{"name": "sys_clk", "period_ns": 31.25}])
 
+    def test_directory_requires_a_valid_clock_for_timing_status(self):
+        for clock, expected in (
+            (None, "NOT_MEASURED"),
+            ("", "NOT_MEASURED"),
+            ("sys_clk period_ns=0\n", "NOT_MEASURED"),
+            ("sys_clk period_ns=1e999\n", "NOT_MEASURED"),
+            ("sys_clk period_ns=10oops\n", "NOT_MEASURED"),
+            ("sys_clk period_ns=10\n", "PASS"),
+        ):
+            with self.subTest(clock=clock), tempfile.TemporaryDirectory() as td:
+                folder = Path(td)
+                (folder / "impl_timing_summary.rpt").write_text(
+                    "WNS(ns) TNS(ns)\n------- -------\n0.21 0.000\n"
+                )
+                if clock is not None:
+                    (folder / "impl_clocks.txt").write_text(clock)
+                timing = parse_reports(folder)["timing"]
+                self.assertEqual(timing["wns_ns"], 0.21)
+                self.assertEqual(timing["timing_status"], expected)
+                self.assertEqual(timing["has_clock_evidence"], expected == "PASS")
+
     def test_directory_parser_does_not_invent_missing_metrics(self):
         with tempfile.TemporaryDirectory() as td:
             data = parse_reports(Path(td))
