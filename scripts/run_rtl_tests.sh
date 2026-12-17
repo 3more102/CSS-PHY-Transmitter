@@ -39,6 +39,10 @@ for rate in 1m 250k; do
   vvp "results/sim/protocol_${rate}.vvp"
   for len in 0 1 3 25 127; do
     vvp "results/sim/controller_${rate}.vvp" "+PLEN=$len" "+PAYLOAD=vectors/full_${rate}_len${len}_payload.hex" "+CHIPS=vectors/full_${rate}_len${len}_chips.txt"
+    if [[ $len == 3 || $len == 127 ]]; then
+      # Keep an in-flight frame's mode while the live input is changed.
+      vvp "results/sim/controller_${rate}.vvp" "+PLEN=$len" "+PAYLOAD=vectors/full_${rate}_len${len}_payload.hex" "+CHIPS=vectors/full_${rate}_len${len}_chips.txt" +CHANGE_RATE
+    fi
     vvp "results/sim/top_${rate}.vvp" "+PLEN=$len" "+PAYLOAD=vectors/full_${rate}_len${len}_payload.hex" "+SAMPLES=vectors/full_${rate}_len${len}_samples.hex"
   done
 done

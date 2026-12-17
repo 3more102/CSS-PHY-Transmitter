@@ -26,6 +26,7 @@ module css_tx_controller (
 
   state_t state;
   logic [7:0] payload_length_r;
+  logic rate_r;
   logic [6:0] sync_index;
   logic [10:0] pair_index;
   logic [2:0] collect_count;
@@ -56,10 +57,10 @@ module css_tx_controller (
 
   phr_generator u_phr (.payload_length(payload_length_r), .phr_bits(phr));
   zero_pad_framer u_pad (
-    .rate(rate), .payload_length(payload_length_r),
+    .rate(rate_r), .payload_length(payload_length_r),
     .pad_bits(pad_bits_unused), .total_bits(total_bits)
   );
-  preamble_sfd_rom u_sync_rom (.rate(rate), .index(sync_index), .chip(sync_chip), .valid(sync_valid));
+  preamble_sfd_rom u_sync_rom (.rate(rate_r), .index(sync_index), .chip(sync_chip), .valid(sync_valid));
 
   iq_demux u_demux (
     .pair_valid((state == ST_COLLECT_A) || (state == ST_COLLECT_B)),
@@ -80,7 +81,7 @@ module css_tx_controller (
 
   always_comb begin
     total_pairs = total_bits >> 1;
-    sync_last = rate ? 7'd95 : 7'd47;
+    sync_last = rate_r ? 7'd95 : 7'd47;
     payload_pair_end = 11'd6 + ({3'd0, payload_length_r} << 2);
     pair_payload_index = 9'd0;
     bit_select = 3'd0;
@@ -134,6 +135,7 @@ module css_tx_controller (
     if (reset) begin
       state <= ST_IDLE;
       payload_length_r <= 8'd0;
+      rate_r <= 1'b0;
       sync_index <= 7'd0;
       pair_index <= 11'd0;
       collect_count <= 3'd0;
@@ -151,6 +153,7 @@ module css_tx_controller (
         ST_IDLE: begin
           if (start && payload_length <= css_phy_pkg::MAX_PAYLOAD_BYTES) begin
             payload_length_r <= payload_length;
+            rate_r <= rate;
             sync_index <= 7'd0;
             pair_index <= 11'd0;
             collect_count <= 3'd0;
@@ -175,8 +178,8 @@ module css_tx_controller (
             i_shift <= {i_shift[3:0], pair_i};
             q_shift <= {q_shift[3:0], pair_q};
             pair_index <= pair_index + 11'd1;
-            if ((!rate && collect_count == 3'd2) || (rate && collect_count == 3'd5)) begin
-              if (rate) begin
+            if ((!rate_r && collect_count == 3'd2) || (rate_r && collect_count == 3'd5)) begin
+              if (rate_r) begin
                 symbol_i <= {i_shift[4:0], pair_i};
                 symbol_q <= {q_shift[4:0], pair_q};
               end else begin
@@ -191,7 +194,7 @@ module css_tx_controller (
           end
         end
         ST_LATCH_A: begin
-          if (rate) begin
+          if (rate_r) begin
             cw_i_a <= cw_i_250;
             cw_q_a <= cw_q_250;
             collect_count <= 3'd0;
