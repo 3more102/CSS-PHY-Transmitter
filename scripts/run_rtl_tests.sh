@@ -41,6 +41,17 @@ for rate in 1m 250k; do
     vvp "results/sim/controller_${rate}.vvp" "+PLEN=$len" "+PAYLOAD=vectors/full_${rate}_len${len}_payload.hex" "+CHIPS=vectors/full_${rate}_len${len}_chips.txt"
     vvp "results/sim/top_${rate}.vvp" "+PLEN=$len" "+PAYLOAD=vectors/full_${rate}_len${len}_payload.hex" "+SAMPLES=vectors/full_${rate}_len${len}_samples.hex"
   done
+  # Non-default clock enables: compare actual output to the same golden
+  # samples and require every consecutive sample to be SAMPLE_DIV clocks apart.
+  for div in 2 3 5; do
+    out="results/sim/top_${rate}_div${div}.vvp"
+    iverilog -g2012 -Wall "${defs[@]}" -s tb_css_phy_tx_top \
+      -P "tb_css_phy_tx_top.SAMPLE_DIV=$div" -o "$out" "${RTL[@]}" tb/tb_css_phy_tx_top.sv
+    for len in 0 3; do
+      vvp "$out" "+PLEN=$len" "+PAYLOAD=vectors/full_${rate}_len${len}_payload.hex" \
+        "+SAMPLES=vectors/full_${rate}_len${len}_samples.hex"
+    done
+  done
 done
 
 echo "PASS: complete RTL regression"
