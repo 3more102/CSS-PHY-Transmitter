@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 import re
 from typing import Any
@@ -29,15 +30,23 @@ def parse_timing_summary(text: str) -> dict[str, Any]:
     for idx, line in enumerate(lines):
         if "WNS(ns)" in line and "TNS(ns)" in line:
             for candidate in lines[idx + 1 : idx + 8]:
-                if re.fullmatch(r"[\s\-]+", candidate):
+                if re.fullmatch(r"[\s+|\-]*", candidate):
                     continue
-                nums = re.findall(FLOAT_RE, candidate)
-                if len(nums) >= 2:
-                    out["wns_ns"] = float(nums[0])
-                    out["tns_ns"] = float(nums[1])
-                    break
-            if "wns_ns" in out:
+                row = candidate.strip()
+                if "|" in row:
+                    # Remove only the enclosing bars, not empty data cells.
+                    row = row.removeprefix("|").removesuffix("|")
+                    cells = [cell.strip() for cell in row.split("|")]
+                else:
+                    cells = row.split()
+                # WNS/TNS occupy the first two cells. Do not borrow numbers
+                # from hold timing, endpoint counts, or later clock tables.
+                if len(cells) >= 2 and all(re.fullmatch(FLOAT_RE, c) for c in cells[:2]):
+                    wns, tns = map(float, cells[:2])
+                    if math.isfinite(wns) and math.isfinite(tns):
+                        out.update(wns_ns=wns, tns_ns=tns)
                 break
+            break
 
     unconstrained = re.search(r"Unconstrained\s+Paths?\s*[:|]\s*(\d+)", text, re.IGNORECASE)
     if unconstrained:
