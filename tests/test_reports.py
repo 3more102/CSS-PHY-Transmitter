@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import json
+import subprocess
 import sys
 from pathlib import Path
 import tempfile
@@ -21,6 +23,43 @@ WNS(ns)      TNS(ns)  TNS Failing Endpoints
         self.assertEqual(got["wns_ns"], 0.214)
         self.assertEqual(got["tns_ns"], 0.0)
         self.assertEqual(got["timing_status"], "PASS")
+
+    def test_timing_cli_ignores_missing_or_malformed_setup_slack(self):
+        for row in ("N/A N/A 0 0 0.28 0.00", "0.214 N/A 0 0 0.28 0.00",
+                    "1e999 0 0 0 0.28 0.00", "n/a",
+                    "| | | 10 | 20 |", "| 0.25 | | 10 | 20 |"):
+            with self.subTest(row=row), tempfile.TemporaryDirectory() as td:
+                folder = Path(td)
+                (folder / "impl_timing_summary.rpt").write_text(
+                    "Design Timing Summary\n"
+                    "WNS(ns) TNS(ns) TNS Failing Endpoints\n"
+                    "------- ------- ---------------------\n"
+                    f"{row}\n"
+                    "Intra Clock Table\n"
+                    "Clock WNS(ns) TNS(ns) TNS Failing Endpoints\n"
+                    "sys_clk 0.250 0.000 0\n",
+                    encoding="utf-8",
+                )
+                (folder / "impl_clocks.txt").write_text("sys_clk period_ns=31.25\n",
+                                                        encoding="utf-8")
+                output = folder / "out.json"
+                subprocess.run([sys.executable, str(ROOT / "scripts/parse_vivado_reports.py"),
+                                "--report-dir", td, "--output", str(output)],
+                               check=True, capture_output=True)
+                timing = json.loads(output.read_text(encoding="utf-8"))["timing"]
+                self.assertEqual(timing["timing_status"], "NOT_MEASURED")
+                self.assertNotIn("wns_ns", timing)
+                self.assertNotIn("tns_ns", timing)
+
+    def test_pipe_delimited_timing_uses_the_setup_cells(self):
+        text = """
+| WNS(ns) | TNS(ns) | TNS Failing Endpoints |
+| ------- | ------- | --------------------- |
+| 0.214   | 0.0     | 0 |
+"""
+        timing = parse_timing_summary(text)
+        self.assertEqual((timing["wns_ns"], timing["tns_ns"], timing["timing_status"]),
+                         (0.214, 0.0, "PASS"))
 
     def test_negative_slack_is_fail(self):
         text = """
