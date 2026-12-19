@@ -9,6 +9,7 @@ must also leave complete, internally consistent evidence logs.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -93,23 +94,29 @@ def validate_logs() -> list[str]:
         return errors
 
     rtl_text = RTL_LOG.read_text(encoding="utf-8", errors="replace")
-    if "PASS: complete RTL regression" not in rtl_text:
+    lines = set(rtl_text.splitlines())
+
+    def has_counted_marker(marker: str, count_name: str) -> bool:
+        pattern = re.compile(rf"{re.escape(marker)} {count_name}=[0-9]+")
+        return any(pattern.fullmatch(line) for line in lines)
+
+    if "PASS: complete RTL regression" not in lines:
         errors.append("RTL regression completion marker is missing")
 
     for marker in REQUIRED_UNIT_MARKERS:
-        if marker not in rtl_text:
+        if marker not in lines:
             errors.append(f"RTL unit evidence missing: {marker}")
 
     for rate in (0, 1):
         protocol_marker = f"PASS tb_css_phy_protocol rate={rate}"
-        if protocol_marker not in rtl_text:
+        if not has_counted_marker(protocol_marker, "samples"):
             errors.append(f"RTL protocol evidence missing: {protocol_marker}")
         for plen in REQUIRED_PAYLOADS:
             controller_marker = f"PASS tb_css_tx_controller rate={rate} plen={plen}"
             top_marker = f"PASS tb_css_phy_tx_top rate={rate} plen={plen}"
-            if controller_marker not in rtl_text:
+            if not has_counted_marker(controller_marker, "chips"):
                 errors.append(f"RTL controller matrix evidence missing: {controller_marker}")
-            if top_marker not in rtl_text:
+            if not has_counted_marker(top_marker, "samples"):
                 errors.append(f"RTL top-level matrix evidence missing: {top_marker}")
 
     return errors
